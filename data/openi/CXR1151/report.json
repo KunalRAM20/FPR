@@ -1,0 +1,92 @@
+{
+   "min": 1,
+   "max": 2,
+   "total": 2,
+   "count": 2,
+   "list":    [
+            {
+         "uid": "CXR1151",
+         "pmcid": "1151",
+         "note": "The data are drawn from multiple hospital systems.",
+         "docSource": "CXR",
+         "articleType": "rr",
+         "ccLicense": "byncnd",
+         "licenseURL": "http://creativecommons.org/licenses/by-nc-nd/4.0/",
+         "licenseType": "open-access",
+         "title": "Indiana University Chest X-ray Collection",
+         "fulltext_html_url": "",
+         "journal_title": "",
+         "journal_abbr": "",
+         "journal_date":          {
+            "day": "01",
+            "month": "08",
+            "year": "2013"
+         },
+         "authors": "Kohli MD, Rosenman M",
+         "affiliate": "Indiana University",
+         "abstract": "<p><b>Comparison: <\/b>XXXX.<\/p><p><b>Indication: <\/b>XXXX, wheezing.<\/p><p><b>Findings: <\/b>Frontal and lateral views of the chest demonstrate the cardiomediastinal silhouette normal. There is normal distribution of the pulmonary vascularity. The lungs are clear. No effusion, consolidation, or pneumothorax.<\/p><p><b>Impression: <\/b>Stable chest x-XXXX, without acute cardiopulmonary findings.<\/p>",
+         "impression": "Stable chest x-XXXX, without acute cardiopulmonary findings.",
+         "MeSH":          {
+            "minor": [],
+            "major": ["normal"]
+         },
+         "Problems": "normal",
+         "image":          {
+            "id": "F1",
+            "modalityMajor": "x",
+            "caption": "Two-view chest x-XXXX XXXX at XXXX hours. ",
+            "mention": ""
+         },
+         "imgThumb": "/imgs/100/349/1151/CXR1151_IM-0102-1001.png",
+         "imgLarge": "/imgs/512/349/1151/CXR1151_IM-0102-1001.png",
+         "imgThumbLarge": "/imgs/137/349/1151/CXR1151_IM-0102-1001.png",
+         "imgGrid150": "/imgs/150/349/1151/CXR1151_IM-0102-1001.png",
+         "similarInCollection": "/search?simCollection=CXR1151_IM-0102-1001&query=&req=3",
+         "getArticleFigures": "/search?uid=CXR1151&req=5",
+         "detailedQueryURL": "/search?img=CXR1151_IM-0102-1001&query=&req=4",
+         "similarInResults": "/search?simResults=CXR1151_IM-0102-1001&query=&req=2"
+      },
+            {
+         "uid": "CXR1151",
+         "pmcid": "1151",
+         "note": "The data are drawn from multiple hospital systems.",
+         "docSource": "CXR",
+         "articleType": "rr",
+         "ccLicense": "byncnd",
+         "licenseURL": "http://creativecommons.org/licenses/by-nc-nd/4.0/",
+         "licenseType": "open-access",
+         "title": "Indiana University Chest X-ray Collection",
+         "fulltext_html_url": "",
+         "journal_title": "",
+         "journal_abbr": "",
+         "journal_date":          {
+            "day": "01",
+            "month": "08",
+            "year": "2013"
+         },
+         "authors": "Kohli MD, Rosenman M",
+         "affiliate": "Indiana University",
+         "abstract": "<p><b>Comparison: <\/b>XXXX.<\/p><p><b>Indication: <\/b>XXXX, wheezing.<\/p><p><b>Findings: <\/b>Frontal and lateral views of the chest demonstrate the cardiomediastinal silhouette normal. There is normal distribution of the pulmonary vascularity. The lungs are clear. No effusion, consolidation, or pneumothorax.<\/p><p><b>Impression: <\/b>Stable chest x-XXXX, without acute cardiopulmonary findings.<\/p>",
+         "impression": "Stable chest x-XXXX, without acute cardiopulmonary findings.",
+         "MeSH":          {
+            "minor": [],
+            "major": ["normal"]
+         },
+         "Problems": "normal",
+         "image":          {
+            "id": "F2",
+            "modalityMajor": "x",
+            "caption": "Two-view chest x-XXXX XXXX at XXXX hours. ",
+            "mention": ""
+         },
+         "imgThumb": "/imgs/100/349/1151/CXR1151_IM-0102-2001.png",
+         "imgLarge": "/imgs/512/349/1151/CXR1151_IM-0102-2001.png",
+         "imgThumbLarge": "/imgs/137/349/1151/CXR1151_IM-0102-2001.png",
+         "imgGrid150": "/imgs/150/349/1151/CXR1151_IM-0102-2001.png",
+         "similarInCollection": "/search?simCollection=CXR1151_IM-0102-2001&query=&req=3",
+         "getArticleFigures": "/search?uid=CXR1151&req=5",
+         "detailedQueryURL": "/search?img=CXR1151_IM-0102-2001&query=&req=4",
+         "similarInResults": "/search?simResults=CXR1151_IM-0102-2001&query=&req=2"
+      }
+   ]
+}
