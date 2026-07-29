@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Patients — Epilepsy CDSS{% endblock %}
+{% block content %}
+
+<div class="report-head">
+  <h1>Patients</h1>
+  <div class="row-actions">
+    <a class="btn primary" href="{{ url_for('upload') }}">+ New Case</a>
+    <a class="btn" href="{{ url_for('register_patient') }}">Register Patient</a>
+  </div>
+</div>
+
+{% if patients %}
+<table class="table">
+  <thead><tr><th>#</th><th>Name</th><th>Age/Sex</th><th>EEG group</th>
+    <th>Source</th><th>Created</th><th></th></tr></thead>
+  <tbody>
+    {% for p in patients %}
+    <tr>
+      <td>{{ p.id }}</td>
+      <td>{{ p.name }}{% if p.legacy_simulated_context %}<br><span class="status rejected">legacy simulated context</span>{% endif %}</td>
+      <td>{{ p.age if p.age is not none else '—' }}/{{ p.sex or '—' }}</td>
+      <td>{{ p.eeg_group }}</td>
+      <td>{{ p.eeg_source }}</td>
+      <td class="muted">{{ p.created_at }}</td>
+      <td class="table-actions"><a href="{{ url_for('predict', patient_id=p.id) }}">open →</a>
+        <a class="danger-link" href="{{ url_for('delete_patient', patient_id=p.id) }}">delete</a></td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+  <p class="muted">No patients yet.</p>
+{% endif %}
+
+{% endblock %}

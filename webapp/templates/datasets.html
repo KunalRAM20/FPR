@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Datasets — Epilepsy CDSS{% endblock %}
+{% block content %}
+<h1>Connected datasets</h1>
+<div class="banner">
+  Dataset identities are isolated. “Connected” means discoverable and traceable;
+  it does not mean unrelated public participants have been merged.
+</div>
+
+<div class="cards dataset-cards">
+{% for d in datasets %}
+  <div class="card">
+    <div class="dataset-head"><h3>{{ d.name }}</h3>
+      <span class="status {{ 'approved' if d.status == 'local' else 'draft' }}">{{ d.status }}</span>
+    </div>
+    <p><strong>{{ d.subjects }}</strong></p>
+    <p>{% for m in d.modalities %}<span class="tag-chip">{{ m }}</span>{% endfor %}</p>
+    <p class="small">{{ d.patient_linkage }}</p>
+    <p class="small"><strong>Active-model prediction:</strong>
+      {{ 'Supported' if d.prediction_supported else 'Not supported' }}</p>
+    {% if d.local_sample %}
+      <a href="{{ url_for('imaging_dataset_sample', dataset_id=d.id, sample_id=d.local_sample) }}">Open local sample →</a>
+      · <a href="{{ d.url }}" target="_blank" rel="noopener">Official source ↗</a>
+    {% elif d.id == 'seizeit2' %}
+      <a href="#seizeit2-subjects">View local participants ↓</a>
+    {% elif d.url %}<a href="{{ d.url }}" target="_blank" rel="noopener">Official source ↗</a>{% endif %}
+  </div>
+{% endfor %}
+</div>
+
+<h2>Local imaging samples</h2>
+<p class="muted">These samples test ingestion and display. They are separate
+  people and are not training rows for the Bonn EEG model.</p>
+<table class="table"><thead><tr><th>Composite ID</th><th>Files</th><th>License</th><th></th></tr></thead>
+<tbody>{% for sample in imaging_samples if sample.available %}<tr>
+  <td>{{ sample.composite_id }}</td><td>{{ sample.files|length }}</td>
+  <td>{{ sample.license }}</td><td><a href="{{ url_for('imaging_dataset_sample', dataset_id=sample.dataset_id, sample_id=sample.sample_id) }}">open →</a></td>
+</tr>{% endfor %}</tbody></table>
+
+<h2 id="seizeit2-subjects">Local SeizeIT2 participants</h2>
+<table class="table"><thead><tr><th>ID</th><th>Sex</th><th>EEG</th><th>ECG</th>
+  <th>EMG</th><th>Movement</th><th>Seizures</th><th>Local</th></tr></thead>
+<tbody>{% for s in seizeit2 %}<tr><td><a href="{{ url_for('seizeit2_subject', subject_id=s.id) }}">{{ s.id }}</a></td>
+  <td>{{ s.sex }}</td><td>{{ s.eeg }}</td><td>{{ s.ecg }}</td><td>{{ s.emg }}</td>
+  <td>{{ s.movement }}</td><td>{{ s.seizures }}</td>
+  <td>{{ 'complete' if s.complete else 'incomplete' }}</td></tr>{% endfor %}</tbody></table>
+{% endblock %}

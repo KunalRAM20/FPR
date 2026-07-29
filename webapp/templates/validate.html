@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Validate Report #{{ b.report_id }} — Epilepsy CDSS{% endblock %}
+{% block content %}
+
+<h1>Doctor Validation — Report #{{ b.report_id }}</h1>
+<p class="muted">
+  Review the AI-generated report. You may edit the text, then approve, request
+  modification, or reject. Your decision and notes are recorded; the AI is a
+  decision-support tool only.
+</p>
+
+<div class="summary-strip">
+  <span>EEG model evidence level
+    <span class="pill {{ b.severity_level|severity_class }}">L{{ b.severity_level }}
+      {{ b.severity_label }}</span></span>
+  <span>EEG seizure-class probability {{ '%.1f'|format(b.seizure_prob*100) }}%</span>
+  <span>{{ b.name }} · {{ b.age if b.age is not none else 'Not provided' }}/{{ b.sex or 'Not provided' }}</span>
+</div>
+
+<p class="small muted">The level above is an EEG model evidence tier derived from
+  the probability band, not a validated clinical seizure-severity grade.</p>
+
+<form method="post" class="form card">
+  <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+  <label>Reviewing physician
+    <input type="text" name="doctor_name" placeholder="Dr. Name"
+           value="{{ validation.doctor_name if validation else '' }}">
+  </label>
+
+  <label>Report (editable)
+    <textarea name="content" rows="20" class="mono">{{ b.content }}</textarea>
+  </label>
+
+  <label>Decision
+    <select name="decision">
+      <option value="approve">Approve</option>
+      <option value="modify">Approve with modifications</option>
+      <option value="reject">Reject</option>
+    </select>
+  </label>
+
+  <label>Notes
+    <textarea name="notes" rows="3"
+      placeholder="Clinical rationale, follow-up instructions, caveats...">{{ validation.notes if validation else '' }}</textarea>
+  </label>
+
+  <div class="row-actions">
+    <button class="btn primary" type="submit">Save Validation</button>
+    <a class="btn" href="{{ url_for('report', report_id=b.report_id) }}">Cancel</a>
+  </div>
+</form>
+
+{% endblock %}

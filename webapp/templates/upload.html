@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Upload EEG — EEG Research App{% endblock %}
+{% block content %}
+
+<h1>Upload EEG recording</h1>
+<p class="muted">
+  Upload a genuine EEG file to record metadata, check compatibility, and either
+  analyze a single-channel compatible recording or abstain safely.
+</p>
+
+<div class="banner">
+  EEG files are accepted as EDF, BDF, CSV, TXT, or NPY. Multi-channel files
+  must include explicit channel names; the current model only analyzes a single
+  compatible channel and otherwise abstains.
+</div>
+
+{% if not meta %}
+  <div class="banner error">The trained EEG model is unavailable. Run
+    <code>python -m src.models.train</code> to rebuild the local artefacts.</div>
+{% endif %}
+
+<form method="post" enctype="multipart/form-data" class="form card">
+  <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+
+  <label>Recording label
+    <input type="text" name="name" placeholder="Optional human-readable label">
+  </label>
+
+  <label>EEG file
+    <input type="file" name="eeg_file" accept=".edf,.bdf,.csv,.txt,.npy" required>
+  </label>
+
+  <div class="grid2">
+    <label>Sampling rate (Hz)
+      <input type="number" step="0.01" name="eeg_sampling_rate" placeholder="Required for CSV/TXT/NPY">
+    </label>
+    <label>Channel names
+      <input type="text" name="eeg_channel_names" placeholder="Comma-separated, if the file is multi-channel">
+    </label>
+  </div>
+
+  <button class="btn primary" type="submit">Upload EEG →</button>
+</form>
+
+<p class="muted">The repository still contains dataset review pages for Bonn/UCI,
+SeizeIT2, MRI, and OpenI, but those are separate evaluation surfaces rather than
+the main upload flow.</p>
+
+{% endblock %}

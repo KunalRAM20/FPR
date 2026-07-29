@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — Epilepsy CDSS{% endblock %}
+{% block content %}
+
+<h1>Dashboard</h1>
+
+{% if meta %}
+  <div class="banner ok">
+    Active model: <strong>{{ meta.best_model }}</strong>
+    ({{ meta.best_type }}) · EEG source: <strong>{{ meta.data_source }}</strong>
+    · trained on {{ meta.n_samples }} EEG segments
+    ({{ meta.n_seizure }} seizure).
+    <a href="{{ url_for('metrics') }}">view model comparison →</a>
+  </div>
+{% else %}
+  <div class="banner error">
+    No trained model found. Run <code>python -m src.models.train</code> then reload.
+  </div>
+{% endif %}
+
+<div class="cards">
+  <div class="card stat"><div class="num">{{ stats.patients }}</div><div>Patients</div></div>
+  <div class="card stat"><div class="num">{{ stats.predictions }}</div><div>Predictions</div></div>
+  <div class="card stat"><div class="num">{{ stats.reports }}</div><div>Reports</div></div>
+  <div class="card stat"><div class="num">{{ stats.validated }}</div><div>Validated</div></div>
+</div>
+
+{% if stats.legacy_reports %}
+  <div class="banner error">
+    {{ stats.legacy_reports }} historical demo report(s) are excluded from the
+    active dashboard because they contain generated patient context and the old
+    severity formula. Delete the corresponding demo patients from the Patients
+    page when those audit records are no longer needed.
+  </div>
+{% endif %}
+
+{% if stats.pending_file_deletions %}
+  <div class="banner error">
+    {{ stats.pending_file_deletions }} upload deletion(s) are queued because the
+    file system did not release them. Restart the app to retry removal; the paths
+    remain tracked until deletion succeeds.
+  </div>
+{% endif %}
+
+<div class="row-actions">
+  <a class="btn primary" href="{{ url_for('register_patient') }}">+ Upload EEG</a>
+  <a class="btn" href="{{ url_for('datasets') }}">Review datasets</a>
+</div>
+
+<h2>Recent reports</h2>
+{% if reports %}
+<table class="table">
+  <thead><tr><th>#</th><th>Patient</th><th>Model evidence</th><th>Seizure-class probability</th><th>Status</th><th></th></tr></thead>
+  <tbody>
+    {% for r in reports %}
+    <tr>
+      <td>{{ r.report_id }}</td>
+      <td>{{ r.name }}</td>
+      <td><span class="pill {{ r.severity_level|severity_class }}">L{{ r.severity_level }} {{ r.severity_label }}</span>
+        {% if not r.severity_method %}<br><span class="status rejected">legacy grade</span>{% endif %}</td>
+      <td>{{ '%.0f'|format(r.seizure_prob*100) }}%</td>
+      <td><span class="status {{ r.status }}">{{ r.status }}</span></td>
+      <td><a href="{{ url_for('report', report_id=r.report_id) }}">open →</a></td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+  <p class="muted">No reports yet. Upload an EEG recording, then analyze it to create a report.</p>
+{% endif %}
+
+{% endblock %}

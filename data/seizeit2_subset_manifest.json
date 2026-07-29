@@ -1,0 +1,29 @@
+{
+  "dataset": "SeizeIT2",
+  "dataset_doi": "10.18112/openneuro.ds005873.v1.1.0",
+  "license": "CC0",
+  "local_root": "data/seizeit2",
+  "selection_purpose": "Small, complete, patient-linked multimodal development subset",
+  "selected_subjects": [
+    {"id": "sub-002", "sex": "m", "eeg": 12, "ecg": 12, "emg": 12, "movement": 12, "seizures": 15, "size_gb": 1.032},
+    {"id": "sub-004", "sex": "m", "eeg": 1, "ecg": 1, "emg": 1, "movement": 1, "seizures": 4, "size_gb": 0.193},
+    {"id": "sub-007", "sex": "f", "eeg": 5, "ecg": 5, "emg": 5, "movement": 5, "seizures": 2, "size_gb": 0.713},
+    {"id": "sub-010", "sex": "m", "eeg": 11, "ecg": 11, "emg": 11, "movement": 11, "seizures": 1, "size_gb": 1.014},
+    {"id": "sub-013", "sex": "m", "eeg": 1, "ecg": 1, "emg": 1, "movement": 1, "seizures": 2, "size_gb": 0.181}
+  ],
+  "totals": {
+    "subjects": 5,
+    "annex_files": 120,
+    "eeg": 30,
+    "ecg": 30,
+    "emg": 30,
+    "movement": 30,
+    "annotated_seizures": 24,
+    "size_gb": 3.133
+  },
+  "important_limitations": [
+    "This is a development subset, not a statistically adequate training or external-validation cohort.",
+    "The public participants table supplies sex but not names, ages, MRI, X-ray, or full medical reports.",
+    "MRI and X-ray datasets from other sources must not be joined to these participant IDs."
+  ]
+}

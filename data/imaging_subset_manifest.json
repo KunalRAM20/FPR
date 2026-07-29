@@ -1,0 +1,33 @@
+{
+  "downloaded_utc_date": "2026-07-20",
+  "cohort_linkage": "none; every dataset uses an isolated composite identity",
+  "samples": [
+    {
+      "dataset_id": "openneuro-ds004199",
+      "version": "1.0.6",
+      "sample_id": "sub-00043",
+      "composite_id": "openneuro-ds004199:sub-00043",
+      "license": "CC0",
+      "source": "https://openneuro.org/datasets/ds004199/versions/1.0.6",
+      "files": {
+        "sub-00043_acq-sag111_T1w.json": "f2936a8368835e529069be2f6b1407ba28d48abcb1a9e9b031a9de3b2c7d96ad",
+        "sub-00043_acq-sag111_T1w.nii.gz": "93a562812b22016a586451b67e05bbd0fbbc869cb1c28d3a16be0f1cb3d67ed0",
+        "sub-00043_acq-tse3dvfl_FLAIR.json": "436b4af31380cf1630bba471f9b6e373a623e9d0c5acc83a02840e9edf814ae2",
+        "sub-00043_acq-tse3dvfl_FLAIR.nii.gz": "5a3063f19f61e319f090ffe468a5b8d167b52db8a66c2915315833c0fc599660",
+        "sub-00043_acq-tse3dvfl_FLAIR_roi.nii.gz": "b817b3fa8b6621f9fad460e347ad86a729d76c609ce8afff2c6cf417b186200f"
+      }
+    },
+    {
+      "dataset_id": "openi-iu",
+      "sample_id": "CXR1151",
+      "composite_id": "openi-iu:CXR1151",
+      "license": "CC BY-NC-ND 4.0",
+      "source": "https://openi.nlm.nih.gov/api/search?uid=CXR1151&req=5",
+      "files": {
+        "report.json": "6f7fbd8336ea8af02fd01960a44b81ed1a5015c780cb75274785f691960e1da9",
+        "CXR1151_IM-0102-1001.png": "f73a16292523143e0f08db4ea24f142960d939f5bea0ffcae1e40c00efbb55ec",
+        "CXR1151_IM-0102-2001.png": "9d1d3e46c6b0fa7a64e84abe6f7759735a8c5a02cbbb4f3cedeab2c1552d6b4b"
+      }
+    }
+  ]
+}

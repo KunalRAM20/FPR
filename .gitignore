@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Trained artefacts (regenerate with: python -m src.models.train)
+models_store/*.joblib
+models_store/*.npy
+models_store/*.json
+
+# Datasets (download separately; see README)
+data/bonn/**
+data/seizeit2/**
+data/mri_ds004199/**
+data/openi/**
+
+# App database (recreated on launch)
+webapp/*.db
+webapp/uploads/**

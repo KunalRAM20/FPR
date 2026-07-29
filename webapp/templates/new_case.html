@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Legacy case lookup - EEG Research App{% endblock %}
+{% block content %}
+
+<h1>Legacy case lookup</h1>
+<p class="muted">
+  This fallback page exists only for historic name-based case review. The
+  primary workflow is EEG upload. If you are analyzing a recording, use
+  <a href="{{ url_for('register_patient') }}">Upload EEG</a> instead.
+</p>
+
+<div class="banner">
+  This page keeps the older registry lookup available for compatibility and
+  audit history only.
+</div>
+
+<form method="post" class="form card">
+  <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+  <label>Registered patient name
+    <input type="text" name="patient_name" value="{{ searched_name }}"
+           list="registered-patient-names" required autocomplete="off"
+           placeholder="Enter the exact registered name">
+    <datalist id="registered-patient-names">
+      {% for patient in patients %}
+        <option value="{{ patient.name }}">Patient #{{ patient.id }}</option>
+      {% endfor %}
+    </datalist>
+  </label>
+  <button class="btn primary" type="submit">Analyze and create report</button>
+</form>
+
+{% if matches|length > 1 %}
+  <h2>Select the correct patient</h2>
+  <p class="muted">Names are not unique identifiers. Choose the matching
+    registry ID before analysis.</p>
+  <table class="table">
+    <thead><tr><th>ID</th><th>Name</th><th>EEG source</th><th></th></tr></thead>
+    <tbody>
+      {% for patient in matches %}
+      <tr>
+        <td>{{ patient.id }}</td><td>{{ patient.name }}</td>
+        <td>{{ patient.eeg_source }}</td>
+        <td>
+          <form method="post">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="patient_name" value="{{ patient.name }}">
+            <input type="hidden" name="patient_id" value="{{ patient.id }}">
+            <button class="btn primary" type="submit">Analyze this patient</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% endif %}
+
+<div class="row-actions">
+  <a class="btn" href="{{ url_for('register_patient') }}">Register patient data</a>
+  <a class="btn" href="{{ url_for('patients') }}">View patient registry</a>
+</div>
+
+{% if not patients %}
+  <p class="muted">No registry cases are available yet.</p>
+{% endif %}
+
+{% endblock %}

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}{{ subject.id }} — SeizeIT2{% endblock %}
+{% block content %}
+<h1>SeizeIT2 {{ subject.id }}</h1>
+<p class="muted">Anonymized dataset participant · sex {{ subject.sex }} ·
+  {{ subject.seizures }} annotated seizures · {{ subject.size_gb }} GB</p>
+<div class="banner">EEG, ECG, EMG and movement in each row belong to this same
+  SeizeIT2 participant and run. MRI/X-ray sources are not linked to this ID.</div>
+
+<table class="table"><thead><tr><th>Run</th><th>Modalities</th><th>Duration</th>
+  <th>EEG channels / rate</th><th>Annotated events</th></tr></thead><tbody>
+{% for r in runs %}
+  <tr><td>{{ r.run }}</td><td>{{ r.modalities.keys()|list|join(', ') }}</td>
+    {% set h = r.modalities.get('eeg', {}).get('header', {}) %}
+    <td>{% if h.data_records is not none and h.record_duration_seconds is not none %}
+      {{ '%.0f'|format(h.data_records * h.record_duration_seconds) }} s{% else %}Unknown{% endif %}</td>
+    <td>{{ h.physical_signals or 'Unknown' }}{% if h.sampling_rates_hz %} /
+      {{ h.sampling_rates_hz|unique|join(', ') }} Hz{% endif %}</td>
+    <td>{{ r.events|length }} total · {{ r.event_summary.seizure }} seizure
+      {% if r.event_summary.artifact %} · {{ r.event_summary.artifact }} artifact{% endif %}
+      {% for warning in r.warnings %}<div class="small warning">{{ warning }}</div>{% endfor %}
+    </td></tr>
+{% endfor %}</tbody></table>
+<p><a class="btn primary" href="{{ url_for('register_patient') }}">Register this dataset subject</a>
+  <a class="btn" href="{{ url_for('datasets') }}">Back to datasets</a></p>
+{% endblock %}

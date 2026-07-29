@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Delete patient #{{ summary.patient.id }} — Epilepsy CDSS{% endblock %}
+{% block content %}
+
+<h1>Delete patient #{{ summary.patient.id }}</h1>
+<div class="banner error">
+  This permanently deletes <strong>{{ summary.patient.name }}</strong> and all
+  linked application records. Public datasets and every other patient remain
+  unchanged.
+</div>
+
+<div class="card delete-summary">
+  <h3>Records that will be deleted</h3>
+  <table class="kv">
+    <tr><td>Patient</td><td>1</td></tr>
+    <tr><td>Predictions</td><td>{{ summary.predictions }}</td></tr>
+    <tr><td>Reports</td><td>{{ summary.reports }}</td></tr>
+    <tr><td>Doctor validations</td><td>{{ summary.validations }}</td></tr>
+    <tr><td>Uploaded attachments</td><td>{{ summary.files }}</td></tr>
+  </table>
+</div>
+
+<form method="post" class="form card">
+  <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+  <label>Type patient ID <strong>{{ summary.patient.id }}</strong> to confirm
+    <input type="number" name="confirmation" required autocomplete="off"
+           min="1" placeholder="{{ summary.patient.id }}">
+  </label>
+  <div class="row-actions">
+    <button class="btn danger" type="submit">Permanently delete patient</button>
+    <a class="btn" href="{{ url_for('predict', patient_id=summary.patient.id) }}">Cancel</a>
+  </div>
+</form>
+
+{% endblock %}

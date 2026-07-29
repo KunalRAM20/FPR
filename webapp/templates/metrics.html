@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Models — Epilepsy CDSS{% endblock %}
+{% block content %}
+
+<h1>Model Performance</h1>
+
+{% if not meta %}
+  <div class="banner error">No trained model. Run
+    <code>python scripts/train.py</code> (or <code>python -m src.models.train</code>).</div>
+{% else %}
+  <p class="muted">
+    EEG source: <strong>{{ meta.data_source }}</strong> ·
+    {{ meta.n_samples }} segments ({{ meta.n_seizure }} seizure) ·
+    {{ meta.n_recordings }} recordings · {{ meta.n_features }} features
+  </p>
+  <div class="banner">
+    <strong>Evaluation:</strong> {{ meta.evaluation }}.
+    Every reported number below is measured on <em>held-out recordings that were
+    never seen during training</em> — an estimate for unseen recordings, not
+    memorised chunks. UCI does not expose a reliable
+    patient identifier, so this is not patient-level external validation.
+  </div>
+
+  {% set tm = meta.test_metrics %}
+  {% if tm %}
+  <h2>Held-out test set — internal recording-level performance</h2>
+  <table class="table">
+    <tbody>
+      <tr><th>Sensitivity (seizure recall)</th><td>{{ '%.3f'|format(tm.sensitivity) }}</td>
+          <th>Specificity</th><td>{{ '%.3f'|format(tm.specificity) }}</td></tr>
+      <tr><th>Balanced accuracy</th><td>{{ '%.3f'|format(tm.balanced_accuracy) }}</td>
+          <th>Accuracy</th><td>{{ '%.3f'|format(tm.accuracy) }}</td></tr>
+      <tr><th>PPV (precision)</th><td>{{ '%.3f'|format(tm.ppv) }}</td>
+          <th>NPV</th><td>{{ '%.3f'|format(tm.npv) }}</td></tr>
+      <tr><th>ROC-AUC</th><td>{{ '%.3f'|format(tm.roc_auc) if tm.roc_auc is not none else '—' }}</td>
+          <th>PR-AUC</th><td>{{ '%.3f'|format(tm.pr_auc) }}</td></tr>
+      <tr><th>Brier (calibration)</th><td>{{ '%.4f'|format(tm.brier) if tm.brier is not none else '—' }}</td>
+          <th>Confusion (tn/fp/fn/tp)</th>
+          <td>{{ tm.confusion.tn }}/{{ tm.confusion.fp }}/{{ tm.confusion.fn }}/{{ tm.confusion.tp }}</td></tr>
+    </tbody>
+  </table>
+  <p class="muted">
+    Operating point: decision threshold <strong>{{ '%.3f'|format(meta.decision_threshold) }}</strong>,
+    {% if meta.operating_point == 'balanced' %}chosen to maximize balanced accuracy
+    on calibration recordings{% else %}chosen to keep calibration sensitivity
+    ≥ {{ meta.sensitivity_target }}{% endif %}. Probabilities are
+    {{ meta.calibration_method }}-calibrated.
+    {% set pk = meta.alternative_operating_point %}
+    {% if pk %}<br>Alternative operating point (thr {{ '%.3f'|format(meta.alt_threshold) }}):
+    accuracy {{ '%.3f'|format(pk.accuracy) }} / balanced {{ '%.3f'|format(pk.balanced_accuracy) }}
+    (sens {{ '%.3f'|format(pk.sensitivity) }}, spec {{ '%.3f'|format(pk.specificity) }}).{% endif %}
+  </p>
+  {% endif %}
+
+  <h2>Model comparison <span class="muted">(ranked on held-out calibration recordings)</span></h2>
+  <table class="table">
+    <thead><tr><th>Model</th><th>Type</th><th>PR-AUC</th><th>ROC-AUC</th>
+      <th>Sens@.5</th><th>Spec@.5</th><th>Bal.Acc</th></tr></thead>
+    <tbody>
+      {% for name, m in meta.metrics.items()|sort(attribute='1.pr_auc', reverse=true) %}
+      <tr class="{{ 'best' if name == meta.best_model or (name ~ '' ) in meta.best_model else '' }}">
+        <td>{{ name }}</td>
+        <td>{{ m.type }}</td>
+        <td>{{ '%.3f'|format(m.pr_auc) }}</td>
+        <td>{{ '%.3f'|format(m.roc_auc) if m.roc_auc is not none else '—' }}</td>
+        <td>{{ '%.3f'|format(m.sensitivity) }}</td>
+        <td>{{ '%.3f'|format(m.specificity) }}</td>
+        <td>{{ '%.3f'|format(m.balanced_accuracy) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <p class="muted">
+    Deployed model: <strong>{{ meta.best_model }}</strong> (calibrated) ·
+    XAI surrogate: <strong>{{ meta.surrogate_model }}</strong>
+    (feature-based, used for explanations).
+  </p>
+{% endif %}
+
+{% endblock %}

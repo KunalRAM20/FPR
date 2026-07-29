@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}{{ sample.title }} — Epilepsy CDSS{% endblock %}
+{% block content %}
+
+<h1>{{ sample.title }}</h1>
+<p class="muted">{{ sample.composite_id }} · {{ sample.license }}</p>
+<div class="banner">{{ sample.note }} This sample is available for data review
+  only and is not consumed by the active Bonn EEG classifier.</div>
+
+{% if sample.images %}
+<div class="image-grid">
+  {% for file in sample.files if file.kind == 'PNG X-ray' %}
+  <figure class="card">
+    <img src="{{ url_for('imaging_dataset_file', dataset_id=sample.dataset_id, sample_id=sample.sample_id, file_index=loop.index0) }}"
+         alt="Deidentified chest X-ray {{ file.name }}">
+    <figcaption>{{ file.name }}</figcaption>
+  </figure>
+  {% endfor %}
+</div>
+{% endif %}
+
+<h2>Dataset metadata</h2>
+<table class="table"><tbody>
+{% for key, value in sample.metadata.items() %}
+  <tr><th>{{ key }}</th><td>{{ value or 'Not provided' }}</td></tr>
+{% endfor %}
+</tbody></table>
+
+<h2>Local files</h2>
+<table class="table"><thead><tr><th>Type</th><th>File</th><th>Size</th></tr></thead><tbody>
+{% for file in sample.files %}<tr><td>{{ file.kind }}</td>
+  <td><a href="{{ url_for('imaging_dataset_file', dataset_id=sample.dataset_id, sample_id=sample.sample_id, file_index=loop.index0) }}">{{ file.name }}</a></td>
+  <td>{{ '%.2f'|format(file.size_bytes / 1048576) }} MiB</td></tr>{% endfor %}
+</tbody></table>
+
+<p><a class="btn" href="{{ url_for('datasets') }}">Back to datasets</a>
+  <a class="btn" href="{{ sample.source_url }}" target="_blank" rel="noopener">Official source ↗</a></p>
+
+{% endblock %}
