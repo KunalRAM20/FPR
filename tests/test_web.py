@@ -181,6 +181,142 @@ class WebWorkflowTests(unittest.TestCase):
         self.assertTrue(xai.get("window_analysis"))
         self.assertIn("candidate_events", xai)
 
+    def test_upload_page_offers_the_composite_generator(self):
+        response = self.client.get("/patients/register")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Select random data", response.data)
+        self.assertIn(b"generate-composite", response.data)
+
+    def test_generate_composite_rejects_an_unknown_target(self):
+        response = self.client.post(
+            "/patients/generate-composite",
+            data={"_csrf_token": self.csrf, "composite_target": "critical"},
+            follow_redirects=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"valid target profile", response.data)
+        self.assertEqual(db.dashboard_stats()["patients"], 0)
+
+    def test_generate_composite_requires_csrf(self):
+        response = self.client.post(
+            "/patients/generate-composite", data={"composite_target": "any"})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(db.dashboard_stats()["patients"], 0)
+
+    def test_generate_composite_registers_a_watermarked_case(self):
+        segment = np.zeros(178 * 2)
+        fake_case = {
+            "seed": 4417, "target": "high", "name": "composite-4417",
+            "segment": segment,
+            "eeg_source": "SeizeIT2 sub-002 run-09 (composite)",
+            "eeg_group": "seizure",
+            "modality": {
+                "age": 31, "sex": "male", "synthetic_composite": True,
+                "composite_seed": 4417, "prediction_supported": True,
+                "anchor": {"subject_id": "sub-002", "run": 9,
+                           "kind": "seizure", "onset_seconds": 22216.0,
+                           "event_type": "sz_foc_ia_m_hyperkinetic",
+                           "lateralization": "left", "localization": "cen_par",
+                           "vigilance": "awake", "impaired_awareness": True,
+                           "motor": True, "hyperkinetic": True},
+                "subject_profile": {"seizure_count": 15,
+                                    "monitored_hours": 99.0,
+                                    "seizures_per_24h": 3.63},
+                "vitals": {"available": True, "ratio": 1.41,
+                           "baseline_bpm": 67.0, "window_bpm": 95.0},
+                "mri_donor": {"available": True, "subject_id": "sub-00043",
+                              "mri_diagnosis": "suspicion",
+                              "histopathology": "IIa", "hemisphere": "R",
+                              "lobe": "FL", "match_basis": "hemisphere=R",
+                              "images_available_locally": True},
+                "modality_provenance": {
+                    "EEG": {"status": "real", "same_person_as": "anchor",
+                            "source": "SeizeIT2 sub-002 ses-01 run-09",
+                            "detail": "Real EEG."},
+                },
+                "recording_metadata": {"format": "edf",
+                                       "sampling_rate": 173.6092,
+                                       "sample_count": int(segment.size),
+                                       "channel_count": 1,
+                                       "channel_names": ["BTEleft SD"]},
+                "data_provenance": {"EEG": "SeizeIT2 (real)",
+                                    "model_inputs": ["EEG"]},
+            },
+        }
+        with patch("src.synthesis.case_builder.build_composite_case",
+                   return_value=fake_case):
+            response = self.client.post(
+                "/patients/generate-composite",
+                data={"_csrf_token": self.csrf, "composite_target": "high",
+                      "composite_seed": "4417"},
+                follow_redirects=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"SYNTHETIC COMPOSITE", response.data)
+        self.assertIn(b"NOT A REAL PATIENT", response.data)
+        self.assertIn(b"Data provenance", response.data)
+
+        patient = db.find_patients_by_exact_name("composite-4417")[0]
+        modality = json.loads(patient["modality_json"])
+        self.assertTrue(modality["synthetic_composite"])
+        self.assertEqual(modality["composite_seed"], 4417)
+
+    def test_composite_report_shows_itemised_composite_severity(self):
+        modality = {
+            "synthetic_composite": True, "composite_seed": 99,
+            "prediction_supported": True,
+            "anchor": {"subject_id": "sub-002", "run": 9, "kind": "seizure",
+                       "event_type": "sz_foc_ia_m_hyperkinetic",
+                       "impaired_awareness": True, "motor": True,
+                       "hyperkinetic": True, "onset_seconds": 1.0,
+                       "lateralization": "left", "localization": "cen_par",
+                       "vigilance": "awake"},
+            "subject_profile": {"seizure_count": 15, "monitored_hours": 99.0,
+                                "seizures_per_24h": 3.63},
+            "vitals": {"available": True, "ratio": 1.41,
+                       "baseline_bpm": 67.0, "window_bpm": 95.0},
+            "mri_donor": {"available": True, "subject_id": "sub-00043",
+                          "mri_diagnosis": "suspicion", "histopathology": "IIa",
+                          "hemisphere": "R", "lobe": "FL"},
+            "modality_provenance": {"EEG": {"status": "real",
+                                            "same_person_as": "anchor",
+                                            "detail": "Real EEG."}},
+            "data_provenance": {"EEG": "SeizeIT2 (real)",
+                                "model_inputs": ["EEG"]},
+        }
+        patient_id = db.create_patient(
+            "composite-99", 31, "male", "SeizeIT2 (composite)", "seizure",
+            np.zeros(178), modality)
+
+        patches = self._model_patches()
+        with patches[0], patches[1], patches[2], patches[3]:
+            response = self.client.post(
+                f"/predict/{patient_id}",
+                data={"_csrf_token": self.csrf}, follow_redirects=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Composite clinical severity", response.data)
+        self.assertIn(b"full derivation", response.data)
+        self.assertIn(b"SYNTHETIC COMPOSITE", response.data)
+
+        bundle = db.get_report_bundle(db.list_reports()[0]["report_id"])
+        composite = json.loads(bundle["xai_json"])["composite_severity"]
+        self.assertEqual(composite["level"], 5)
+        self.assertTrue(composite["terms"])
+        self.assertAlmostEqual(
+            composite["score"],
+            round(sum(t["points"] for t in composite["terms"]), 3), places=3)
+
+    def test_uploaded_record_is_not_watermarked(self):
+        patient_id = self._patient("Genuine Upload")
+        patches = self._model_patches()
+        with patches[0], patches[1], patches[2], patches[3]:
+            response = self.client.post(
+                f"/predict/{patient_id}",
+                data={"_csrf_token": self.csrf}, follow_redirects=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn(b"SYNTHETIC COMPOSITE", response.data)
+        self.assertNotIn(b"Composite clinical severity", response.data)
+
     def test_nonfinite_clinical_number_is_rejected(self):
         response = self.client.post(
             "/patients/register",

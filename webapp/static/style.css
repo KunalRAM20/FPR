@@ -146,3 +146,25 @@ ul.xai li { padding: 3px 0; font-size: 14px; }
 
 .foot { text-align: center; color: var(--muted); font-size: 12px;
   padding: 24px; border-top: 1px solid var(--line); margin-top: 40px; }
+
+/* Synthetic composite cases.
+   Deliberately the loudest banner in the app: a generated case must never be
+   mistaken for a real patient, so it uses amber rather than the neutral panel
+   colour and keeps a solid left rule at every breakpoint. */
+.banner.synthetic {
+  border-color: var(--warn); background: #2b220e; color: #ffe6b8;
+  border-left: 5px solid var(--warn);
+}
+.banner.synthetic strong { color: var(--warn); }
+.warn-inline { color: var(--warn); }
+
+/* Provenance status pills. Real measurements read green; anything matched,
+   borrowed or derived reads amber so the distinction survives a quick scan. */
+.pill.prov-real { background: var(--ok); color: #06110d; }
+.pill.prov-derived { background: var(--warn); color: #180a04; }
+.pill.prov-other { background: var(--panel2); color: var(--text);
+  border: 1px solid var(--line); }
+
+/* A severity term whose input was unavailable: dimmed, so a zero contribution
+   caused by missing data is visibly different from a measured zero. */
+.table tr.term-missing td { opacity: .62; font-style: italic; }

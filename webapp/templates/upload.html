@@ -42,6 +42,47 @@
   <button class="btn primary" type="submit">Upload EEG →</button>
 </form>
 
+<h2>Or generate a linked demo case</h2>
+<p class="muted">
+  No real patient in these public cohorts has EEG, ECG, MRI, X-ray, history and
+  daily routine together — they are three unrelated datasets. This builds one
+  <em>internally coherent</em> case from real files instead: EEG, ECG, EMG and
+  movement are cropped from the same participant at the same second of a real
+  annotated seizure, the MRI donor is matched on recorded lesion topology, and
+  the remaining fields are derived from those anchors by documented rule.
+</p>
+
+<div class="banner synthetic">
+  <strong>Generated cases are watermarked as synthetic everywhere</strong> — on
+  screen, in the report text, and in the exported JSON and PDF. They exist to
+  demonstrate the end-to-end pipeline, and describe no real person.
+</div>
+
+<form method="post" action="{{ url_for('generate_composite') }}" class="form card">
+  <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">
+
+  <div class="grid2">
+    <label>Target profile
+      <select name="composite_target">
+        <option value="any">Any — pick any real annotated moment</option>
+        <option value="high">Higher severity — impaired-awareness motor seizure</option>
+        <option value="low">Lower severity — seizure-free background window</option>
+      </select>
+    </label>
+    <label>Seed <span class="muted small">(optional — reproduces an exact case)</span>
+      <input type="number" name="composite_seed" min="0" max="4294967295"
+             placeholder="Leave blank for a new random case">
+    </label>
+  </div>
+
+  <button class="btn primary" type="submit">Select random data →</button>
+  <p class="small muted">
+    Generation reads several real EDF recordings and typically takes 15–25
+    seconds. The seed used is shown on the case page so any result can be
+    regenerated exactly.
+  </p>
+</form>
+
 <p class="muted">The repository still contains dataset review pages for Bonn/UCI,
 SeizeIT2, MRI, and OpenI, but those are separate evaluation surfaces rather than
 the main upload flow.</p>

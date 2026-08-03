@@ -12,17 +12,43 @@ DISCLAIMER = (
     "scale, or substitute for clinician judgement."
 )
 
+SYNTHETIC_WATERMARK = (
+    "SYNTHETIC COMPOSITE - NOT A REAL PATIENT. Assembled from unrelated public "
+    "cohorts for demonstration. Every signal is a real recording, but they do "
+    "not all belong to one person. See provenance for the source of each item."
+)
+
+
+def _field(bundle, key, default=None):
+    """Read one column from a sqlite3.Row or a plain dict.
+
+    ``sqlite3.Row`` supports key indexing but has no ``.get()``, and raises
+    IndexError rather than KeyError for an unknown column. Callers pass a Row
+    from the database and a dict from the tests, so both are handled here.
+    """
+    try:
+        value = bundle[key]
+    except (KeyError, IndexError, TypeError):
+        return default
+    return default if value is None else value
+
 
 def build_report_schema(bundle, validation, files) -> dict:
     if validation is None or validation["decision"] not in {"approve", "modify"}:
         raise ValueError("A doctor-approved report is required for final export.")
     reviewed = validation["edited_content"] or bundle["content"]
     try:
-        xai_payload = json.loads(bundle.get("xai_json") or "{}")
+        xai_payload = json.loads(_field(bundle, "xai_json") or "{}")
         if not isinstance(xai_payload, dict):
             xai_payload = {}
     except (TypeError, ValueError, json.JSONDecodeError):
         xai_payload = {}
+    try:
+        modality = json.loads(_field(bundle, "modality_json") or "{}")
+        if not isinstance(modality, dict):
+            modality = {}
+    except (TypeError, ValueError, json.JSONDecodeError):
+        modality = {}
 
     windows = xai_payload.get("window_analysis", [])
     if not isinstance(windows, list):
@@ -30,7 +56,30 @@ def build_report_schema(bundle, validation, files) -> dict:
     events = xai_payload.get("candidate_events", [])
     if not isinstance(events, list):
         events = []
-    return {
+
+    synthetic = bool(modality.get("synthetic_composite"))
+    composite_severity = xai_payload.get("composite_severity")
+    limitations = [
+        "The deployed classifier accepts only a narrowly compatible single-channel Bonn/UCI-style EEG window.",
+        "Uploaded ECG, MRI, X-ray and documents are contextual only.",
+        "The five-level output is a probability tier, not clinical severity.",
+    ]
+    if synthetic:
+        limitations = [
+            "THIS RECORD IS A SYNTHETIC COMPOSITE AND DESCRIBES NO REAL PERSON.",
+            "EEG, ECG, EMG and movement are real and come from one participant "
+            "at one moment; the MRI is a topology-matched donor from a "
+            "different cohort and the X-ray is an unrelated case.",
+            "The analysed EEG is behind-the-ear wearable data resampled onto "
+            "the model's Bonn/UCI training rate. It is out of distribution and "
+            "the probability is exploratory, not validated.",
+            "Composite severity is a transparent additive rule layer, not a "
+            "model output and not a validated clinical severity scale.",
+            "Demographics, history, medication and daily routine are derived "
+            "by rule; no cohort publishes them.",
+        ] + limitations
+
+    schema = {
         "schema": {"name": "epilepsy-cdss-report", "version": "1.0"},
         "report": {
             "reference_id": f"report-{bundle['report_id']}",
@@ -40,6 +89,7 @@ def build_report_schema(bundle, validation, files) -> dict:
             "ai_draft_preserved": True,
         },
         "case": {
+            "record_type": "synthetic-composite" if synthetic else "clinical-record",
             "internal_patient_id": str(bundle["patient_id"]),
             "patient_name": bundle["name"],
             "age": bundle["age"],
@@ -60,6 +110,7 @@ def build_report_schema(bundle, validation, files) -> dict:
             "window_level_analysis": windows,
             "candidate_model_evidence_events": events,
         },
+        "composite_severity": composite_severity,
         "doctor_review": {
             "doctor_name": validation["doctor_name"],
             "decision": validation["decision"],
@@ -67,13 +118,31 @@ def build_report_schema(bundle, validation, files) -> dict:
             "notes": validation["notes"],
             "reviewed_at": validation["validated_at"],
         },
-        "limitations": [
-            "The deployed classifier accepts only a narrowly compatible single-channel Bonn/UCI-style EEG window.",
-            "Uploaded ECG, MRI, X-ray and documents are contextual only.",
-            "The five-level output is a probability tier, not clinical severity.",
-        ],
+        "limitations": limitations,
         "disclaimer": DISCLAIMER,
     }
+
+    if synthetic:
+        schema["synthetic_composite"] = {
+            "is_synthetic": True,
+            "watermark": SYNTHETIC_WATERMARK,
+            "seed": modality.get("composite_seed"),
+            "target": modality.get("composite_target"),
+            "anchor": modality.get("anchor"),
+            "analysis_span": modality.get("analysis_span"),
+            "subject_profile": modality.get("subject_profile"),
+            "measurements": {
+                "vitals": modality.get("vitals"),
+                "movement": modality.get("movement"),
+                "emg": modality.get("emg"),
+            },
+            "mri_donor": modality.get("mri_donor"),
+            "xray_case": modality.get("xray_case"),
+            "derivation": modality.get("derivation"),
+        }
+        schema["provenance"] = modality.get("modality_provenance") or {}
+
+    return schema
 
 
 def as_json_bytes(report: dict) -> bytes:
@@ -82,13 +151,29 @@ def as_json_bytes(report: dict) -> bytes:
 
 def as_pdf_bytes(report: dict) -> bytes:
     """Create a small server-side PDF from the same controlled schema."""
-    lines = [
+    synthetic = bool(report.get("synthetic_composite", {}).get("is_synthetic"))
+    lines = []
+    if synthetic:
+        # First and last thing on the page, so it cannot be missed or cropped.
+        lines += ["*** SYNTHETIC COMPOSITE - NOT A REAL PATIENT ***",
+                  "Assembled from unrelated public cohorts for demonstration.",
+                  ""]
+    lines += [
         "DOCTOR-REVIEWED CLINICAL DECISION-SUPPORT REPORT",
         f"Reference: {report['report']['reference_id']}",
+        f"Record type: {report['case'].get('record_type', 'clinical-record')}",
         f"Patient ID: {report['case']['internal_patient_id']}",
         f"Doctor: {report['doctor_review']['doctor_name']}",
         f"Decision: {report['doctor_review']['decision']}",
         f"EEG probability: {report['analysis']['seizure_class_probability']:.1%}",
+    ]
+    composite = report.get("composite_severity")
+    if composite:
+        lines.append(
+            f"Composite severity: Level {composite['level']} "
+            f"{composite['label']} (score {composite['score']:.2f} of "
+            f"{composite['max_score']:.2f}, itemised rule layer)")
+    lines += [
         "Clinical severity: Not assessed by this model.",
         "Urgency: Not assessed by this model.",
         "",
@@ -96,6 +181,8 @@ def as_pdf_bytes(report: dict) -> bytes:
         "",
         report["disclaimer"],
     ]
+    if synthetic:
+        lines += ["", "*** SYNTHETIC COMPOSITE - NOT A REAL PATIENT ***"]
     text = "\\n".join(lines).replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
     text = text.encode("latin-1", "replace").decode("latin-1")
     stream = f"BT /F1 10 Tf 50 760 Td 12 TL ({text.replace(chr(10), ') Tj T* (')}) Tj ET".encode("latin-1")

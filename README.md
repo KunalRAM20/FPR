@@ -31,6 +31,37 @@ Implemented capabilities:
 8. Aggregates positive windows into candidate model-evidence events.
 9. Preserves immutable AI draft report and separate reviewer-edited version.
 10. Exports approved report data to JSON and PDF from one structured schema.
+11. Generates interconnected **synthetic composite cases** on demand, so the
+    full multi-modal pipeline can be demonstrated without a real linked cohort.
+
+---
+
+## 1.1 Why composite cases exist
+
+No public cohort in this repository contains one patient with EEG, ECG, MRI,
+X-ray, reports, history and daily routine together. The three cohorts are
+disjoint and are deliberately never joined by identity. To demonstrate the
+end-to-end pipeline anyway, the app can assemble an *internally coherent
+composite* from real files:
+
+1. One real annotated moment in one real SeizeIT2 participant is chosen as the
+   anchor. EEG, ECG, EMG and movement are cropped from that participant's own
+   recordings at that same second, so those four are genuinely same-person.
+2. The MRI donor is selected from ds004199 by matching the anchor's recorded
+   seizure lateralization and localization against the donor's recorded lesion
+   hemisphere and lobe. The donor is always reported as a different person,
+   with the match criteria attached.
+3. The chest X-ray is the single local OpenI case, always flagged as an
+   unrelated cohort and excluded from severity scoring.
+4. Age, history, medication and daily routine are derived from those real
+   anchors by documented rule, and tagged `derived` in the provenance table.
+
+Composite cases are watermarked as synthetic on every screen, in the report
+text, and in the exported JSON and PDF. They describe no real person.
+
+Use the **Select random data** button on the Upload EEG page. Generation takes
+roughly 15-25 seconds because it reads several real EDF recordings. The seed is
+shown on the case page and regenerates that exact case.
 
 ---
 
@@ -110,15 +141,79 @@ Used directly by the deployed prediction model:
 
 Available but not active model inputs:
 
-1. SeizeIT2 assets (review and future evaluation context).
-2. MRI sample data.
+1. SeizeIT2 assets (review, and the anchor for composite cases).
+2. MRI sample data (donor rows and one local subject's volumes).
 3. OpenI X-ray sample data.
 4. Uploaded ECG, imaging files, and documents.
 
+What is actually materialized on disk:
+
+1. Bonn/UCI CSV: complete (11,500 chunks).
+2. SeizeIT2: **5 of 125** participants have real EEG/ECG/EMG/movement payloads
+   (sub-002, sub-004, sub-007, sub-010, sub-013). The other 120 are git-annex
+   pointer stubs of about 104 bytes and cannot be analyzed.
+3. ds004199: the 170-row clinical table is complete and real, but only
+   `sub-00043` has downloaded imaging volumes. It is a paediatric cohort
+   (ages 3-13), which is why a composite never adopts a donor's age.
+4. OpenI: one case (`CXR1151`), a normal chest X-ray from a general radiology
+   collection.
+
 Interpretation:
 
-1. Non-EEG assets are contextual-only in the current deployment.
-2. They are preserved for traceability but not fused into prediction output.
+1. For an uploaded recording, non-EEG assets are contextual-only and are not
+   fused into prediction output.
+2. For a generated composite case, ECG, movement, semiology and the matched MRI
+   row do contribute — but only through the transparent, itemised composite
+   severity rule layer described in section 5.2, never through the model.
+
+---
+
+## 5.1 Known limitation: the model does not transfer to SeizeIT2
+
+Measured locally, and stated plainly because a composite case will otherwise
+look broken:
+
+| Data | Ictal probability | Non-ictal probability |
+|---|---|---|
+| Bonn/UCI (in-distribution) | about 0.98 | about 0.01 |
+| SeizeIT2 behind-the-ear (out-of-distribution) | about 0.01 | about 0.01 |
+
+The deployed classifier separates Bonn ictal from non-ictal segments cleanly,
+but returns roughly 0.01 for **every** window of resampled behind-the-ear
+wearable EEG, seizure and background alike. It has no discrimination on that
+recording type.
+
+Consequences:
+
+1. A composite case will show EEG evidence Level 1 even when the anchor is a
+   real, annotated, video-confirmed seizure. That is the expected result of the
+   domain shift, not a fault in the pipeline.
+2. The composite severity layer is what carries such a case, because the ECG,
+   semiology and MRI evidence are real and unaffected.
+3. Fixing this requires training or fine-tuning on SeizeIT2-style data, which
+   needs a proper cohort. It is deliberately out of scope here.
+
+## 5.2 Composite severity (multi-modal, rule-based)
+
+The calibrated EEG evidence tier is unchanged and remains the only
+model-derived number. Beside it, composite cases also receive a transparent
+additive grade whose every term is reported with its weight, its measurement
+and the reason it fired:
+
+| Term | Source | Max |
+|---|---|---|
+| EEG evidence tier | existing calibrated tier, `(level - 1) x 0.5` | 2.0 |
+| Ictal heart-rate rise | R-peak analysis of the participant's own ECG | 1.0 |
+| Recorded seizure burden | counted from the real annotation files | 1.0 |
+| Impaired awareness | annotated `eventType` | 0.5 |
+| Motor / hyperkinetic semiology | annotated `eventType` | 0.5 |
+| Structural MRI finding | matched donor's clinical row | 0.5 |
+
+A maximal EEG tier alone reaches 2.0 and therefore cannot by itself produce a
+maximal composite grade; corroboration is required. Terms whose input is
+missing score zero and are flagged, so a low grade caused by absent data is
+never presented as a reassuring result. This is decision support, not a
+validated clinical severity scale.
 
 ---
 
@@ -202,6 +297,22 @@ Open:
    - candidate model-evidence event table.
 9. Validate report as reviewer.
 10. Export approved JSON/PDF.
+
+### 8.3 Generating a linked demo case
+
+1. Open Upload EEG.
+2. Scroll to "Or generate a linked demo case".
+3. Choose a target profile:
+   - `any` — any real annotated moment,
+   - `high` — prefer impaired-awareness motor seizures,
+   - `low` — prefer seizure-free background windows.
+4. Optionally enter a seed to reproduce an exact case.
+5. Click Select random data. Generation takes about 15-25 seconds.
+6. Review the case page: anchor event, measurements taken from that
+   participant, matched MRI donor, and the full provenance table.
+7. Analyze, then review the report's composite severity derivation.
+8. Validate and export as with any other case; both exports carry the synthetic
+   watermark and the provenance block.
 
 ---
 
@@ -312,10 +423,15 @@ C:/Users/Kunal/AppData/Local/Programs/Python/Python313/python.exe -m unittest te
 
 ## 14. Current limitations
 
-1. Deployed model remains single-channel Bonn/UCI-style.
-2. Non-EEG modalities are contextual only.
-3. This is not a clinical validation package.
-4. UI event visualization is tabular (not yet a full interactive timeline chart).
+1. Deployed model remains single-channel Bonn/UCI-style, and has **no
+   discrimination** on SeizeIT2 behind-the-ear EEG (see section 5.1).
+2. For uploaded recordings, non-EEG modalities are contextual only.
+3. Composite severity applies to generated composite cases only, and is a
+   transparent rule layer rather than a validated clinical scale.
+4. Only 5 SeizeIT2 participants and 1 MRI subject's volumes are materialized
+   locally; the rest are git-annex pointer stubs.
+5. This is not a clinical validation package.
+6. UI event visualization is tabular (not yet a full interactive timeline chart).
 
 ---
 

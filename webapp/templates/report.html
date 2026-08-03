@@ -12,6 +12,8 @@
   <span class="status {{ b.status }}">{{ b.status }}</span>
 </div>
 
+{% if synthetic %}{% include "_synthetic_banner.html" %}{% endif %}
+
 {% if legacy_simulated_context %}
 <div class="banner error">
   Historical prototype report: demographic and supplemental-modality details in
@@ -28,18 +30,33 @@
 </div>
 {% endif %}
 
+{% if synthetic and provenance.EEG and provenance.EEG.domain_shift %}
+<div class="banner error">
+  <strong>Why the EEG probability is near zero — expected, not a fault:</strong>
+  {{ provenance.EEG.domain_shift }}
+</div>
+{% endif %}
+
 <div class="cards">
   <div class="card metric">
     <div class="label">EEG seizure-class probability</div>
     <div class="big">{{ '%.1f'|format(b.seizure_prob*100) }}%</div>
     <div class="sub">{{ 'Seizure' if b.seizure_label else 'No seizure' }}</div>
-  </div>
-  <div class="card metric {{ display_severity.level|severity_class }}">
+  </div>  <div class="card metric {{ display_severity.level|severity_class }}">
     <div class="label">EEG model evidence level</div>
     <div class="big">L{{ display_severity.level }}</div>
     <div class="sub">{{ display_severity.label }} · probability tier
       {{ '%.0f'|format(display_severity.score*100) }}%</div>
   </div>
+  {% if composite_severity %}
+  <div class="card metric {{ composite_severity.level|severity_class }}">
+    <div class="label">Composite clinical severity</div>
+    <div class="big">L{{ composite_severity.level }}</div>
+    <div class="sub">{{ composite_severity.label }} · score
+      {{ '%.2f'|format(composite_severity.score) }} of
+      {{ '%.2f'|format(composite_severity.max_score) }}</div>
+  </div>
+  {% endif %}
   <div class="card">
     <div class="label">Key EEG drivers ({{ xai.method }})</div>
     <ul class="xai">
@@ -57,6 +74,55 @@
 <p class="small muted">Five-level probability scale: L1 0–20% · L2 &gt;20–40% ·
   L3 &gt;40–60% · L4 &gt;60–80% · L5 &gt;80–100%. This is an EEG model evidence
   tier, not a validated clinical seizure-severity diagnosis.</p>
+
+{% if composite_severity %}
+<h2>Composite clinical severity — full derivation</h2>
+<p class="muted small">
+  This grade is a transparent additive rule layer over corroborating
+  modalities, not a model output. Every term below is shown with its weight and
+  the measurement that produced it, so the arithmetic can be checked by hand.
+  The EEG evidence tier above is unchanged and remains the only calibrated,
+  model-derived number on this page.
+</p>
+
+<table class="table">
+  <thead>
+    <tr><th>Term</th><th>Points</th><th>Max</th><th>Measurement</th><th>Why it scored this</th></tr>
+  </thead>
+  <tbody>
+    {% for t in composite_severity.terms %}
+    <tr {% if not t.available %}class="term-missing"{% endif %}>
+      <td>{{ t.label }}{% if not t.available %} <span class="muted">(no input)</span>{% endif %}</td>
+      <td><strong>{{ '%+.2f'|format(t.points) }}</strong></td>
+      <td class="muted">{{ '%.2f'|format(t.max_points) }}</td>
+      <td class="small">{{ t.measurement if t.measurement is not none else '—' }}</td>
+      <td class="small">{{ t.detail }}</td>
+    </tr>
+    {% endfor %}
+    <tr class="best">
+      <td><strong>Total</strong></td>
+      <td><strong>{{ '%.2f'|format(composite_severity.score) }}</strong></td>
+      <td class="muted">{{ '%.2f'|format(composite_severity.max_score) }}</td>
+      <td colspan="2">
+        Level boundaries:
+        {% for bound in composite_severity.thresholds %}&le;{{ '%.2f'|format(bound) }}
+          &rarr; L{{ loop.index }}{% if not loop.last %} · {% endif %}
+        {% endfor %} · above &rarr; L5
+      </td>
+    </tr>
+  </tbody>
+</table>
+
+{% if composite_severity.missing_inputs %}
+<div class="banner error">
+  No input was available for:
+  <strong>{{ composite_severity.missing_inputs|join(', ') }}</strong>.
+  Those terms scored zero, so this grade is a floor, not a reassuring result.
+</div>
+{% endif %}
+
+<p class="small muted">{{ composite_severity.caveat }}</p>
+{% endif %}
 
 <h2>Generated report</h2>
 {% if legacy_report %}
@@ -118,6 +184,8 @@
   </tbody>
 </table>
 {% endif %}
+
+{% if synthetic %}{% include "_provenance.html" %}{% endif %}
 
 {% if validation %}
   <div class="banner ok">

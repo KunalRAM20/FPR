@@ -7,6 +7,8 @@
   {{ patient.eeg_group }}{% if modality.dataset_subject %} · participant:
   {{ modality.dataset_subject }}{% endif %}</p>
 
+{% if synthetic %}{% include "_synthetic_banner.html" %}{% endif %}
+
 {% if modality.legacy_simulated_context %}
 <div class="banner error">
   Legacy demo case: its age, sex, ECG/lab/history and imaging descriptions were
@@ -39,6 +41,76 @@
   </div>
 </div>
 
+{% if synthetic %}
+<h2>Composite case basis</h2>
+<p class="muted small">
+  Everything in this case is a function of one real annotated moment. Change the
+  anchor and the heart rate, the movement trace, the matched lesion and the
+  medication load all change with it.
+</p>
+<div class="cards">
+  <div class="card">
+    <h3>Anchor event</h3>
+    <table class="kv">
+      <tr><td>Participant</td><td>{{ modality.anchor.subject_id }}</td></tr>
+      <tr><td>Run</td><td>run-{{ '%02d'|format(modality.anchor.run) }}</td></tr>
+      <tr><td>Onset</td><td>t = {{ '%.0f'|format(modality.anchor.onset_seconds) }} s</td></tr>
+      <tr><td>Annotated as</td><td>{{ modality.anchor.event_type }}</td></tr>
+      <tr><td>Lateralization</td><td>{{ modality.anchor.lateralization }}</td></tr>
+      <tr><td>Localization</td><td>{{ modality.anchor.localization }}</td></tr>
+      <tr><td>Vigilance</td><td>{{ modality.anchor.vigilance }}</td></tr>
+      <tr><td>Seed</td><td>{{ modality.composite_seed }}</td></tr>
+    </table>
+  </div>
+  <div class="card">
+    <h3>Measured from this participant</h3>
+    <table class="kv">
+      {% if modality.vitals and modality.vitals.available %}
+      <tr><td>Baseline HR</td><td>{{ '%.0f'|format(modality.vitals.baseline_bpm) }} bpm</td></tr>
+      <tr><td>Window HR</td><td>{{ '%.0f'|format(modality.vitals.window_bpm) }} bpm</td></tr>
+      <tr><td>HR change</td><td>&times;{{ '%.2f'|format(modality.vitals.ratio) }}</td></tr>
+      {% else %}
+      <tr><td>Heart rate</td><td class="muted">Not measurable</td></tr>
+      {% endif %}
+      {% if modality.movement and modality.movement.ratio %}
+      <tr><td>Movement</td><td>&times;{{ '%.1f'|format(modality.movement.ratio) }} vs baseline</td></tr>
+      {% endif %}
+      {% if modality.emg and modality.emg.ratio %}
+      <tr><td>EMG</td><td>&times;{{ '%.1f'|format(modality.emg.ratio) }} vs baseline</td></tr>
+      {% endif %}
+      <tr><td>Seizures recorded</td><td>{{ modality.subject_profile.seizure_count }}
+        in {{ '%.0f'|format(modality.subject_profile.monitored_hours) }} h</td></tr>
+    </table>
+  </div>
+  <div class="card">
+    <h3>Matched MRI donor</h3>
+    {% if modality.mri_donor and modality.mri_donor.available %}
+    <table class="kv">
+      <tr><td>Subject</td><td>{{ modality.mri_donor.subject_id }}</td></tr>
+      <tr><td>Hemisphere</td><td>{{ modality.mri_donor.hemisphere }}</td></tr>
+      <tr><td>Lobe</td><td>{{ modality.mri_donor.lobe }}</td></tr>
+      <tr><td>Histopathology</td><td>{{ modality.mri_donor.histopathology or '—' }}</td></tr>
+      <tr><td>Images local</td><td>{{ 'Yes' if modality.mri_donor.images_available_locally else 'No' }}</td></tr>
+    </table>
+    <p class="small muted">Different person, matched on
+      {{ modality.mri_donor.match_basis }}.</p>
+    {% else %}
+    <p class="muted">No MRI donor was matched.</p>
+    {% endif %}
+  </div>
+</div>
+
+{% if synthetic and provenance.EEG and provenance.EEG.domain_shift %}
+<div class="banner error">
+  <strong>Expected result, not a fault:</strong> {{ provenance.EEG.domain_shift }}
+</div>
+{% endif %}
+
+{% if modality.analysis_span and modality.analysis_span.truncated %}
+<div class="banner">{{ modality.analysis_span.note }}</div>
+{% endif %}
+{% endif %}
+
 <h2>Attached files</h2>
 {% if files %}
 <table class="table"><thead><tr><th>Modality</th><th>File</th><th>Size</th><th>Source</th></tr></thead>
@@ -50,6 +122,8 @@
 {% if modality.dataset_subject and patient.eeg_source == 'SeizeIT2' %}
 <p><a class="btn" href="{{ url_for('seizeit2_subject', subject_id=modality.dataset_subject) }}">Open synchronized dataset runs</a></p>
 {% endif %}
+
+{% if synthetic %}{% include "_provenance.html" %}{% endif %}
 
 <form method="post" class="row-actions">
   <input type="hidden" name="_csrf_token" value="{{ csrf_token }}">

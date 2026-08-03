@@ -1,0 +1,76 @@
+{# Per-modality provenance for a generated composite case.
+   Expects `provenance` (modality_provenance from the stored record). #}
+{% if provenance %}
+<h2>Data provenance</h2>
+<p class="muted small">
+  Where each part of this case actually came from. “Same person” means the
+  signal was cropped from the anchor participant’s own recording at the anchor
+  second; “Different person” means a separate cohort was matched on recorded
+  findings, never on identity.
+</p>
+
+<table class="table">
+  <thead>
+    <tr><th>Modality</th><th>Status</th><th>Relation</th><th>Source</th><th>Detail</th></tr>
+  </thead>
+  <tbody>
+    {% for name, item in provenance.items() if not name.startswith('field:') %}
+    <tr>
+      <td><strong>{{ name }}</strong></td>
+      <td>
+        <span class="pill {{ 'prov-real' if item.status == 'real' else 'prov-other' }}">
+          {{ item.status }}</span>
+      </td>
+      <td>{{ 'Same person' if item.same_person_as == 'anchor' else 'Different person' }}</td>
+      <td class="small">
+        {{ item.source or '—' }}
+        {% if item.file %}<br><span class="muted">{{ item.file }}</span>{% endif %}
+      </td>
+      <td class="small">
+        {{ item.detail }}
+        {% if item.match_basis %}
+          <br><span class="muted">Matched on: {{ item.match_basis }}</span>
+        {% endif %}
+        {% if item.window %}
+          <br><span class="muted">Window: {{ item.window }}</span>
+        {% endif %}
+        {% if item.transform %}
+          <br><span class="muted">Transform: {{ item.transform }}</span>
+        {% endif %}
+        {% if item.truncation %}
+          <br><span class="muted">{{ item.truncation }}</span>
+        {% endif %}
+        {% if item.domain_shift %}
+          <br><span class="warn-inline">{{ item.domain_shift }}</span>
+        {% endif %}
+        {% if item.cohort_note %}
+          <br><span class="muted">{{ item.cohort_note }}</span>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<h3>Derived fields</h3>
+<p class="muted small">
+  No cohort publishes these, so they are computed from the real anchors by the
+  rules shown. They are never free invention, but they are not measurements
+  either.
+</p>
+<table class="table">
+  <thead><tr><th>Field</th><th>Status</th><th>How it was obtained</th></tr></thead>
+  <tbody>
+    {% for name, item in provenance.items() if name.startswith('field:') %}
+    <tr>
+      <td>{{ name.split(':', 1)[1].replace('_', ' ') }}</td>
+      <td>
+        <span class="pill {{ 'prov-real' if item.status == 'real' else 'prov-derived' }}">
+          {{ item.status }}</span>
+      </td>
+      <td class="small">{{ item.detail }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}

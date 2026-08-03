@@ -30,6 +30,7 @@ from data.dataset_registry import (dataset_catalog, imaging_sample,
                                    imaging_samples, selected_seizeit2_subject,
                                    seizeit2_runs, seizeit2_subjects)  # noqa: E402
 from src.models.severity import compute_severity  # noqa: E402
+from src.models.composite_severity import compute_composite_severity  # noqa: E402
 from src.reporting.report_generator import generate_report  # noqa: E402
 from webapp import db  # noqa: E402
 from webapp.file_security import validate_upload  # noqa: E402
@@ -216,6 +217,46 @@ def _form_modalities() -> dict:
 def _is_legacy_simulated_context(modality: dict) -> bool:
     """Old demo records predate provenance and contain generated context."""
     return "data_provenance" not in modality
+
+
+def _is_synthetic_composite(modality) -> bool:
+    """True for a generated interconnected composite case.
+
+    Distinct from the legacy-demo guard above: a composite carries full
+    per-modality provenance and is analysable end-to-end, but it is not a real
+    patient and every surface that renders it must say so.
+    """
+    return bool(isinstance(modality, dict) and
+                modality.get("synthetic_composite"))
+
+
+def _composite_severity_for(modality: dict, eeg_level) -> dict | None:
+    """Grade a composite case from the measurements stored at build time."""
+    if not _is_synthetic_composite(modality):
+        return None
+    anchor_payload = modality.get("anchor") or {}
+    if not anchor_payload:
+        return None
+
+    # The stored anchor is a plain dict; composite severity only reads the
+    # semiology flags, so a light adapter avoids rebuilding the whole case.
+    class _StoredAnchor:
+        is_seizure = anchor_payload.get("kind") == "seizure"
+        impaired_awareness = bool(anchor_payload.get("impaired_awareness"))
+        motor = bool(anchor_payload.get("motor"))
+        hyperkinetic = bool(anchor_payload.get("hyperkinetic"))
+        event_type = anchor_payload.get("event_type", "")
+
+    try:
+        return compute_composite_severity(
+            eeg_level=eeg_level,
+            anchor=_StoredAnchor,
+            profile=modality.get("subject_profile") or {},
+            vitals=modality.get("vitals") or {},
+            donor=modality.get("mri_donor") or {})
+    except Exception:
+        app.logger.exception("Composite severity grading failed.")
+        return None
 
 
 def _numeric_eeg_from_upload(storage):
@@ -582,6 +623,10 @@ def _create_report_for_patient(patient):
     try:
         result = _analyze_recording(segment, modality)
         xai = explain(result["feature_vector"])
+        composite = _composite_severity_for(
+            modality, result["severity"]["level"])
+        if composite is not None:
+            result["composite_severity"] = composite
         report_patient = dict(modality)
         report_patient["patient_id"] = patient["id"]
         report_patient["name"] = patient["name"]
@@ -593,6 +638,11 @@ def _create_report_for_patient(patient):
         result_for_db["xai"] = xai
         result_for_db["xai"]["window_analysis"] = result.get("window_analysis", [])
         result_for_db["xai"]["candidate_events"] = result.get("candidate_events", [])
+        if composite is not None:
+            # Persisted alongside XAI so the composite grade survives into the
+            # report page and the approved export without a schema change. The
+            # calibrated EEG tier in its own columns is left untouched.
+            result_for_db["xai"]["composite_severity"] = composite
         _, report_id = db.create_prediction_and_report(
             patient["id"], result_for_db, report_text)
     except ValueError as exc:
@@ -941,6 +991,52 @@ def register_patient():
                            config_research_sandbox=config.RESEARCH_SANDBOX_ENABLED)
 
 
+@app.route("/patients/generate-composite", methods=["POST"])
+def generate_composite():
+    """Assemble an interconnected composite case from real public source files.
+
+    No real patient spans EEG, ECG, MRI, X-ray and clinical history, so this
+    builds one coherent case around a single real annotated moment: EEG, ECG,
+    EMG and movement come from the same participant at the same second, the MRI
+    donor is matched on recorded lesion topology, and the remaining fields are
+    derived by documented rule. The record is watermarked everywhere it appears.
+    """
+    from src.synthesis.case_builder import build_composite_case
+
+    try:
+        seed = _optional_int("composite_seed", 0, 2 ** 32 - 1)
+    except ValueError as exc:
+        flash(str(exc), "error")
+        return redirect(url_for("register_patient"))
+    target = request.form.get("composite_target", "any")
+    if target not in {"any", "low", "high"}:
+        flash("Choose a valid target profile.", "error")
+        return redirect(url_for("register_patient"))
+
+    try:
+        case = build_composite_case(seed=seed, target=target)
+    except RuntimeError as exc:
+        flash(str(exc), "error")
+        return redirect(url_for("register_patient"))
+    except Exception:
+        app.logger.exception("Composite case generation failed.")
+        flash("Composite case generation failed. No record was created.",
+              "error")
+        return redirect(url_for("register_patient"))
+
+    modality = case["modality"]
+    pid = db.create_patient(
+        name=case["name"], age=modality.get("age"), sex=modality.get("sex"),
+        eeg_source=case["eeg_source"], eeg_group=case["eeg_group"],
+        segment=case["segment"], modality=modality)
+    anchor = modality.get("anchor", {})
+    flash(
+        f"Generated composite case '{case['name']}' (seed {case['seed']}) from "
+        f"{anchor.get('subject_id')} run-{anchor.get('run')}. This is a "
+        "synthetic composite, not a real patient.", "ok")
+    return redirect(url_for("predict", patient_id=pid))
+
+
 @app.route("/predict/<int:patient_id>", methods=["GET", "POST"])
 def predict(patient_id):
     patient = db.get_patient(patient_id)
@@ -970,7 +1066,9 @@ def predict(patient_id):
         and not modality["legacy_simulated_context"] \
         and _model_meta() is not None
     return render_template("predict.html", patient=patient, modality=modality,
-                           files=db.list_case_files(patient_id))
+                           files=db.list_case_files(patient_id),
+                           synthetic=_is_synthetic_composite(modality),
+                           provenance=modality.get("modality_provenance") or {})
 
 
 @app.route("/case-file/<int:file_id>")
@@ -1024,7 +1122,10 @@ def report(report_id):
                            legacy_simulated_context=legacy_context,
                            legacy_report=legacy_report,
                            display_severity=display_severity,
-                           severity_levels=config.SEVERITY_LEVELS)
+                           severity_levels=config.SEVERITY_LEVELS,
+                           synthetic=_is_synthetic_composite(modality),
+                           composite_severity=xai.get("composite_severity"),
+                           provenance=modality.get("modality_provenance") or {})
 
 
 def _approved_export(report_id: int):
@@ -1088,7 +1189,8 @@ def validate(report_id):
         return redirect(url_for("report", report_id=report_id))
 
     validation = db.get_validation(report_id)
-    return render_template("validate.html", b=bundle, validation=validation)
+    return render_template("validate.html", b=bundle, validation=validation,
+                           synthetic=_is_synthetic_composite(modality))
 
 
 @app.route("/metrics")

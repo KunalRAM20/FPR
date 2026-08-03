@@ -9,6 +9,8 @@
   decision-support tool only.
 </p>
 
+{% if synthetic %}{% include "_synthetic_banner.html" %}{% endif %}
+
 <div class="summary-strip">
   <span>EEG model evidence level
     <span class="pill {{ b.severity_level|severity_class }}">L{{ b.severity_level }}

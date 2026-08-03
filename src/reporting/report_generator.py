@@ -67,18 +67,48 @@ def _label(feature: str) -> str:
     return FEATURE_LABELS.get(feature, feature)
 
 
+# ASCII only: this block is embedded verbatim in the latin-1 PDF export, where
+# an em dash would degrade to "?" in the middle of the warning.
+SYNTHETIC_WATERMARK = [
+    "*" * 68,
+    "**  SYNTHETIC COMPOSITE - NOT A REAL PATIENT                      **",
+    "**                                                                **",
+    "**  Assembled from unrelated public cohorts for demonstration.    **",
+    "**  No individual has all of the findings below. Every signal is  **",
+    "**  a real recording, but they do not all belong to one person.   **",
+    "**  See the DATA PROVENANCE section for the source of each item.  **",
+    "*" * 68,
+]
+
+
+class _Sections:
+    """Number report sections in order so optional blocks stay consistent."""
+
+    def __init__(self):
+        self.count = 0
+
+    def __call__(self, title: str) -> str:
+        self.count += 1
+        return f"\n{self.count}. {title}"
+
+
 def generate_report(patient: dict, prediction: dict, xai: dict) -> str:
     """Return a formatted plain-text clinical report."""
     sev = prediction["severity"]
     prob_pct = 100.0 * prediction["seizure_probability"]
+    synthetic = bool(patient.get("synthetic_composite"))
+    section = _Sections()
     lines = []
+
+    if synthetic:
+        lines.extend(SYNTHETIC_WATERMARK)
 
     lines.append("=" * 68)
     lines.append("   EPILEPSY CLINICAL DECISION SUPPORT — AUTOMATED REPORT")
     lines.append("=" * 68)
 
     # -- Patient summary
-    lines.append("\n1. PATIENT SUMMARY")
+    lines.append(section("PATIENT SUMMARY"))
     lines.append(f"   Patient ID   : {patient.get('patient_id', patient.get('index', 'N/A'))}")
     lines.append(f"   Name         : {patient.get('name', 'N/A')}")
     value = lambda key: patient.get(key) if patient.get(key) not in (None, "") else "Not provided"
@@ -90,8 +120,30 @@ def generate_report(patient: dict, prediction: dict, xai: dict) -> str:
     lines.append(f"   MRI          : {value('mri_impression')}")
     lines.append(f"   X-ray        : {value('xray_impression')}")
 
+    if synthetic:
+        anchor = patient.get("anchor") or {}
+        span = patient.get("analysis_span") or {}
+        lines.append(section("COMPOSITE CASE BASIS"))
+        lines.append(f"   Seed         : {patient.get('composite_seed')} "
+                     "(regenerates this exact case)")
+        lines.append(f"   Anchor       : {anchor.get('subject_id')} "
+                     f"run-{anchor.get('run')} at t="
+                     f"{anchor.get('onset_seconds', 0):.0f}s")
+        lines.append(f"   Annotated as : {anchor.get('event_type')} "
+                     f"({anchor.get('lateralization')}/"
+                     f"{anchor.get('localization')}, "
+                     f"{anchor.get('vigilance')})")
+        if span.get("truncated"):
+            lines.append(f"   Analysed span: first "
+                         f"{span.get('analysed_seconds', 0):.0f}s of a "
+                         f"{span.get('full_event_seconds', 0):.0f}s event")
+        lines.append("   EEG, ECG, EMG and movement above are the SAME person "
+                     "at the SAME")
+        lines.append("   second. MRI is a topology-matched donor. X-ray is an "
+                     "unrelated case.")
+
     # -- EEG seizure-class probability
-    lines.append("\n2. EEG SEIZURE-CLASS PROBABILITY")
+    lines.append(section("EEG SEIZURE-CLASS PROBABILITY"))
     lines.append(f"   Model        : {prediction.get('model_name', 'N/A')} "
                  f"(EEG source: {prediction.get('data_source', 'N/A')})")
     lines.append("   Model inputs : EEG only")
@@ -105,16 +157,47 @@ def generate_report(patient: dict, prediction: dict, xai: dict) -> str:
                      f"{100.0 * prediction['decision_threshold']:.1f}% "
                      f"({policy} operating point)")
 
+    if synthetic:
+        provenance = patient.get("modality_provenance") or {}
+        eeg_provenance = provenance.get("EEG") or {}
+        shift = eeg_provenance.get("domain_shift")
+        if shift:
+            lines.append("   !! OUT-OF-DISTRIBUTION INPUT")
+            for chunk in _wrap(shift, 60):
+                lines.append(f"      {chunk}")
+
     # -- EEG evidence tier
-    lines.append("\n3. EEG EVIDENCE TIER")
+    lines.append(section("EEG EVIDENCE TIER"))
     lines.append(f"   Level {sev['level']} - {sev['label'].upper()}  "
                  f"(probability-tier score {sev['score']:.2f})")
     lines.append(f"   Basis        : seizure probability {sev['seizure_probability']:.2f}")
     lines.append(f"   EEG intensity: {sev['intensity']:.2f} "
                  "(context only; does not change tier)")
 
+    composite = prediction.get("composite_severity")
+    if composite:
+        lines.append(section("COMPOSITE CLINICAL SEVERITY  (multi-modal)"))
+        lines.append(f"   Level {composite['level']} - "
+                     f"{composite['label'].upper()}  "
+                     f"(score {composite['score']:.2f} of "
+                     f"{composite['max_score']:.2f})")
+        lines.append("   Every term below is an itemised rule, not a model "
+                     "output:")
+        for term in composite["terms"]:
+            marker = " " if term["available"] else "?"
+            lines.append(f"   {marker} {term['label']:<32} "
+                         f"{term['points']:+.2f} / {term['max_points']:.2f}")
+            for chunk in _wrap(term["detail"], 58):
+                lines.append(f"        {chunk}")
+        if composite.get("missing_inputs"):
+            lines.append("   ? = input unavailable; term scored zero, so this "
+                         "grade is a")
+            lines.append("       floor rather than a reassuring result.")
+        for chunk in _wrap(composite["caveat"], 62):
+            lines.append(f"   {chunk}")
+
     # -- Key findings (top XAI features)
-    lines.append("\n4. KEY FINDINGS  (most influential EEG features)")
+    lines.append(section("KEY FINDINGS  (most influential EEG features)"))
     for f in xai.get("top_features", []):
         arrow = {"increases": "^", "decreases": "v"}.get(
             f["direction"], "-")
@@ -122,23 +205,52 @@ def generate_report(patient: dict, prediction: dict, xai: dict) -> str:
                      f"({f['direction']} seizure likelihood)")
 
     # -- Supporting evidence
-    lines.append("\n5. SUPPORTING EVIDENCE")
+    lines.append(section("SUPPORTING EVIDENCE"))
     lines.append(f"   Explanation method: {xai.get('method', 'N/A')}")
     lines.append("   The features above were the largest contributors to this "
                  "prediction,")
     lines.append("   ranked by their local attribution magnitude.")
 
+    if synthetic:
+        lines.append(section("DATA PROVENANCE  (per modality)"))
+        for name, entry in (patient.get("modality_provenance") or {}).items():
+            if name.startswith("field:"):
+                continue
+            same = entry.get("same_person_as")
+            relation = ("same person as anchor" if same == "anchor"
+                        else "DIFFERENT person")
+            lines.append(f"   {name:<10} {str(entry.get('status', '')):<24} "
+                         f"{relation}")
+            if entry.get("source"):
+                lines.append(f"              source: {entry['source']}")
+            if entry.get("match_basis"):
+                lines.append(f"              matched on: {entry['match_basis']}")
+        lines.append("")
+        lines.append("   Derived fields (no cohort publishes these):")
+        for name, entry in (patient.get("modality_provenance") or {}).items():
+            if not name.startswith("field:"):
+                continue
+            field = name.split(":", 1)[1]
+            lines.append(f"   - {field:<24} {entry.get('status')}")
+
     # -- Recommendations
-    lines.append("\n6. REVIEW CONSIDERATIONS  (decision support only)")
+    lines.append(section("REVIEW CONSIDERATIONS  (decision support only)"))
     for rec in RECOMMENDATIONS.get(sev["level"], []):
         lines.append(f"   - {rec}")
+    if synthetic:
+        lines.append("   - This is a synthetic composite. Nothing here "
+                     "describes a real")
+        lines.append("     person and none of it may inform real clinical "
+                     "care.")
 
     # -- Disclaimer
-    lines.append("\n7. DISCLAIMER")
+    lines.append(section("DISCLAIMER"))
     for chunk in _wrap(DISCLAIMER, 64):
         lines.append(f"   {chunk}")
 
     lines.append("\n" + "=" * 68)
+    if synthetic:
+        lines.extend(SYNTHETIC_WATERMARK)
     return "\n".join(lines)
 
 

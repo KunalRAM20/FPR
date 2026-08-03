@@ -25,11 +25,23 @@ the dataset registry separately exposes SeizeIT2, MRI, and OpenI assets.
 ## What ML actually processes
 
 Only a finite, one-dimensional, fixed-length Bonn/UCI-compatible EEG array is
-processed by the deployed classifier. SeizeIT2 EEG/ECG/EMG is browsed or stored
-but is not passed to that classifier. MRI, X-ray, ECG, reports, imaging data,
+processed by the deployed classifier. MRI, X-ray, ECG, reports, imaging data,
 history, routine, and clinician-entered impressions are stored/displayed
-context. The new processor contract reports them as `contextual-only` with no
+context. The processor contract reports them as `contextual-only` with no
 model or generated findings.
+
+Two qualifications apply to generated composite cases:
+
+1. SeizeIT2 EEG **is** passed to the classifier for a composite, after channel
+   selection and resampling to the trained rate. Both transforms are recorded
+   in the case provenance. The classifier has no discrimination on that
+   recording type (see the model card), so its output there is uninformative
+   and is labelled as such wherever it appears.
+2. Real ECG and movement measurements, the annotated semiology and the matched
+   MRI donor's clinical row **do** influence the separate composite severity
+   grade. That grade is arithmetic over stated inputs, not a model output, and
+   each term is displayed with its weight and rationale. The calibrated EEG
+   evidence tier remains untouched and is still derived from EEG alone.
 
 ## Validity, generalisation and leakage risks
 

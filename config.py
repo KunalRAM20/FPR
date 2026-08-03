@@ -107,6 +107,42 @@ SEVERITY_LEVELS = {
 SEVERITY_THRESHOLDS = [0.20, 0.40, 0.60, 0.80]
 
 # --------------------------------------------------------------------------- #
+# Composite (multi-modal) severity — synthesized cases only
+# --------------------------------------------------------------------------- #
+# The EEG evidence tier above is a single-modality, calibrated-probability tier
+# and is never modified. The composite grade below is a SEPARATE, transparent,
+# additive rule layer over corroborating modalities, used only for generated
+# composite cases where every contributing measurement is available and traced.
+# It is a decision-support summary, not a validated clinical severity scale.
+#
+# Every term is reported with its own weight and rationale so the whole
+# derivation is auditable; there is no hidden model here.
+COMPOSITE_SEVERITY_WEIGHTS = {
+    # EEG evidence tier, contributing (level - 1) * 0.5 so a maximal EEG tier
+    # alone reaches 2.0 and cannot by itself produce a maximal composite grade.
+    "eeg_evidence": 2.0,
+    # Ictal heart-rate rise measured from the participant's own ECG.
+    "ictal_heart_rate": 1.0,
+    # Recorded seizure frequency during monitoring.
+    "seizure_burden": 1.0,
+    # Awareness impairment encoded in the annotated event type.
+    "impaired_awareness": 0.5,
+    # Motor / hyperkinetic semiology encoded in the annotated event type.
+    "motor_semiology": 0.5,
+    # A structural lesion reported for the matched MRI donor.
+    "lesional_mri": 0.5,
+}
+# Maximum attainable total is the sum of the weights above (5.5).
+# Upper bounds (inclusive) for composite levels 1..4; above the last is Level 5.
+COMPOSITE_SEVERITY_THRESHOLDS = [0.75, 1.75, 2.75, 3.75]
+
+# Generated composite cases analyse at most this many seconds of EEG. A long
+# annotated seizure can exceed 350 analysis windows, and each window costs a
+# full feature-extraction plus ensemble inference pass. Truncation is always
+# reported in the case provenance — it is never applied silently.
+COMPOSITE_ANALYSIS_SECONDS = 30.0
+
+# --------------------------------------------------------------------------- #
 # Model hyperparameters
 # --------------------------------------------------------------------------- #
 RANDOM_STATE = 42
